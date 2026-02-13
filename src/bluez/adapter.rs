@@ -120,6 +120,12 @@ impl Central for Adapter {
         }
         Ok(get_central_state(powered))
     }
+
+    async fn connected_peripherals(&self, _filter: ScanFilter) -> Result<()> {
+        // BlueZ: no separate "connected peripherals" API; peripherals() already
+        // includes connection state. No-op here so discovery still works via start_scan.
+        Ok(())
+    }    
 }
 
 impl From<BluetoothError> for Error {
