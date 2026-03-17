@@ -91,6 +91,11 @@ impl Central for Adapter {
             .collect())
     }
 
+    /// Linux/BlueZ: no-op for API compatibility; connected peripherals are reported via events.
+    async fn connected_peripherals(&self, _filter: ScanFilter) -> Result<()> {
+        Ok(())
+    }
+
     async fn peripheral(&self, id: &PeripheralId) -> Result<Peripheral> {
         let device = self.session.get_device_info(&id.0).await.map_err(|e| {
             if let BluetoothError::DbusError(_) = e {
