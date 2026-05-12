@@ -59,11 +59,17 @@ where
     }
 
     pub fn add_peripheral(&self, peripheral: PeripheralType) {
-        assert!(
-            !self.peripherals.contains_key(&peripheral.id()),
-            "Adding a peripheral that's already in the map."
-        );
-        self.peripherals.insert(peripheral.id(), peripheral);
+        // Idempotent on re-discovery. CoreBluetooth re-emits DeviceDiscovered
+        // every time a peripheral re-advertises and on every fresh start_scan
+        // cycle; the previous `assert!` panicked on the second scan, which
+        // killed apps that legitimately call start_scan more than once
+        // (e.g. periodic rescans, or a primary-discovery scan followed by an
+        // extras-discovery scan). Preserving the existing entry keeps any
+        // in-flight connection state (event_receiver / Peripheral.inner)
+        // intact across re-advertisements.
+        self.peripherals
+            .entry(peripheral.id())
+            .or_insert(peripheral);
     }
 
     pub fn peripherals(&self) -> Vec<PeripheralType> {
