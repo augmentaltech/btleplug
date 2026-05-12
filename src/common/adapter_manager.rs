@@ -83,6 +83,14 @@ where
         self.peripherals.clear();
     }
 
+    /// Drop a single peripheral from the map, e.g. when the platform
+    /// signals a disconnect and its underlying event_receiver has been
+    /// closed. The next `add_peripheral` for the same id will install a
+    /// fresh wrapper around the new event channel.
+    pub fn remove_peripheral(&self, id: &PeripheralId) {
+        self.peripherals.remove(id);
+    }
+
     // Only used on windows and macOS/iOS, so turn off deadcode so we don't get warnings on android/linux.
     #[allow(dead_code)]
     pub fn peripheral_mut(

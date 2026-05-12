@@ -1268,12 +1268,20 @@ impl CoreBluetoothInternal {
                     None => None,
                 }
             };
-            if !self.peripherals.contains_key(&uuid) {
-                self.peripherals.insert(
-                    uuid,
-                    PeripheralInternal::new(Retained::from(peripheral), event_sender),
-                );
+            if self.peripherals.contains_key(&uuid) {
+                // We've already wired up this peripheral via the advertising
+                // path or a prior retrieve_connected_peripherals call.
+                // Firing DeviceDiscovered again would deliver a fresh
+                // event_receiver that nothing is sending to (this function
+                // doesn't replace the entry's event_sender), and the
+                // upstream AdapterManager would have to either panic on
+                // re-add or silently drop the new wrapper. Skip.
+                continue;
             }
+            self.peripherals.insert(
+                uuid,
+                PeripheralInternal::new(Retained::from(peripheral), event_sender),
+            );
             let discovered_device = CoreBluetoothEvent::DeviceDiscovered {
                 uuid,
                 name,
