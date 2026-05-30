@@ -319,6 +319,24 @@ pub enum CentralState {
     PoweredOff = 2,
 }
 
+/// Platform-reported context for a disconnect event. Populated by
+/// backends that surface it (CoreBluetooth's `didDisconnectPeripheral:
+/// error:` NSError), `None` elsewhere (BlueZ + WinRT). The `code` is the
+/// backend-native error code — on macOS, a `CBError.Code` value
+/// (`peripheralDisconnected` = 7 for peer-initiated, `connectionTimeout`
+/// = 6 for supervision-timeout, etc.) — not a raw HCI status; `description`
+/// is the localized message.
+#[cfg_attr(
+    feature = "serde",
+    derive(Serialize, Deserialize),
+    serde(crate = "serde_cr")
+)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DisconnectReason {
+    pub code: Option<i64>,
+    pub description: Option<String>,
+}
+
 #[cfg_attr(
     feature = "serde",
     derive(Serialize, Deserialize),
@@ -329,7 +347,10 @@ pub enum CentralEvent {
     DeviceDiscovered(PeripheralId),
     DeviceUpdated(PeripheralId),
     DeviceConnected(PeripheralId),
-    DeviceDisconnected(PeripheralId),
+    DeviceDisconnected {
+        id: PeripheralId,
+        reason: Option<DisconnectReason>,
+    },
     /// Emitted when a Manufacturer Data advertisement has been received from a device
     ManufacturerDataAdvertisement {
         id: PeripheralId,

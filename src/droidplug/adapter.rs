@@ -196,7 +196,10 @@ pub(crate) fn adapter_on_connection_state_changed_internal(
     adapter.manager.emit(if connected != 0 {
         CentralEvent::DeviceConnected(PeripheralId(addr))
     } else {
-        CentralEvent::DeviceDisconnected(PeripheralId(addr))
+        CentralEvent::DeviceDisconnected {
+            id: PeripheralId(addr),
+            reason: None,
+        }
     });
     Ok(())
 }

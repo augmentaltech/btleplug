@@ -481,6 +481,7 @@ pub enum CoreBluetoothEvent {
     },
     DeviceDisconnected {
         uuid: Uuid,
+        reason: Option<crate::api::DisconnectReason>,
     },
 }
 
@@ -711,7 +712,11 @@ impl CoreBluetoothInternal {
         }
     }
 
-    async fn on_peripheral_disconnect(&mut self, peripheral_uuid: Uuid) {
+    async fn on_peripheral_disconnect(
+        &mut self,
+        peripheral_uuid: Uuid,
+        reason: Option<crate::api::DisconnectReason>,
+    ) {
         trace!("Got disconnect event!");
         if self.peripherals.contains_key(&peripheral_uuid) {
             if let Err(e) = self
@@ -733,6 +738,7 @@ impl CoreBluetoothInternal {
             self.peripherals.remove(&peripheral_uuid);
             self.dispatch_event(CoreBluetoothEvent::DeviceDisconnected {
                 uuid: peripheral_uuid,
+                reason,
             })
             .await;
         }
@@ -1155,8 +1161,16 @@ impl CoreBluetoothInternal {
                     CentralDelegateEvent::ConnectionFailed{peripheral_uuid, error_description} => {
                         self.on_peripheral_connection_failed(peripheral_uuid, error_description)
                     },
-                    CentralDelegateEvent::DisconnectedDevice{peripheral_uuid} => {
-                        self.on_peripheral_disconnect(peripheral_uuid).await
+                    CentralDelegateEvent::DisconnectedDevice{peripheral_uuid, error_code, error_description} => {
+                        let reason = if error_code.is_some() || error_description.is_some() {
+                            Some(crate::api::DisconnectReason {
+                                code: error_code,
+                                description: error_description,
+                            })
+                        } else {
+                            None
+                        };
+                        self.on_peripheral_disconnect(peripheral_uuid, reason).await
                     }
                     CentralDelegateEvent::CharacteristicSubscribed{
                         peripheral_uuid,

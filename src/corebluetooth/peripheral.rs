@@ -275,8 +275,12 @@ impl api::Peripheral for Peripheral {
             .await?;
         match fut.await {
             CoreBluetoothReply::Ok => {
-                self.shared
-                    .emit_event(CentralEvent::DeviceDisconnected(self.shared.uuid.into()));
+                // Central-initiated disconnect (this side called .disconnect());
+                // no platform-reported reason to surface.
+                self.shared.emit_event(CentralEvent::DeviceDisconnected {
+                    id: self.shared.uuid.into(),
+                    reason: None,
+                });
                 trace!("Device disconnected!");
             }
             _ => error!("Shouldn't get anything but Ok!"),

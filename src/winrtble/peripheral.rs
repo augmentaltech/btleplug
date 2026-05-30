@@ -378,7 +378,13 @@ impl ApiPeripheral for Peripheral {
 
                 if !is_connected {
                     if let Some(adapter) = adapter_clone.upgrade() {
-                        adapter.emit(CentralEvent::DeviceDisconnected(address.into()));
+                        // WinRT's connection-status callback doesn't carry a
+                        // disconnect reason; the underlying HCI status isn't
+                        // surfaced through `BluetoothLEDevice`.
+                        adapter.emit(CentralEvent::DeviceDisconnected {
+                            id: address.into(),
+                            reason: None,
+                        });
                     }
                 }
             }),
@@ -401,7 +407,10 @@ impl ApiPeripheral for Peripheral {
         let mut device = self.shared.device.lock().await;
         *device = None;
         self.shared.connected.store(false, Ordering::Relaxed);
-        self.emit_event(CentralEvent::DeviceDisconnected(self.shared.address.into()));
+        self.emit_event(CentralEvent::DeviceDisconnected {
+            id: self.shared.address.into(),
+            reason: None,
+        });
         Ok(())
     }
 

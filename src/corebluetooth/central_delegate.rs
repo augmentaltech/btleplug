@@ -90,6 +90,14 @@ pub enum CentralDelegateEvent {
     },
     DisconnectedDevice {
         peripheral_uuid: Uuid,
+        /// NSError code from `didDisconnectPeripheral:error:`. None when
+        /// the disconnect was clean (no error reported by Apple). On
+        /// peer-initiated disconnects (e.g. fw shutdown calling
+        /// `sd_ble_gap_disconnect` with reason 0x13) this typically lands
+        /// as `CBError.peripheralDisconnected` (7).
+        error_code: Option<i64>,
+        /// `localizedDescription` of the NSError, if any.
+        error_description: Option<String>,
     },
     CharacteristicSubscribed {
         peripheral_uuid: Uuid,
@@ -195,9 +203,15 @@ impl Debug for CentralDelegateEvent {
                 .field("peripheral_uuid", peripheral_uuid)
                 .field("error_description", error_description)
                 .finish(),
-            CentralDelegateEvent::DisconnectedDevice { peripheral_uuid } => f
+            CentralDelegateEvent::DisconnectedDevice {
+                peripheral_uuid,
+                error_code,
+                error_description,
+            } => f
                 .debug_struct("DisconnectedDevice")
                 .field("peripheral_uuid", peripheral_uuid)
+                .field("error_code", error_code)
+                .field("error_description", error_description)
                 .finish(),
             CentralDelegateEvent::CharacteristicSubscribed {
                 peripheral_uuid,
@@ -363,14 +377,20 @@ declare_class!(
             &self,
             _central: &CBCentralManager,
             peripheral: &CBPeripheral,
-            _error: Option<&NSError>,
+            error: Option<&NSError>,
         ) {
             trace!(
                 "delegate_centralmanager_diddisconnectperipheral_error {}",
                 peripheral_debug(peripheral)
             );
             let peripheral_uuid = nsuuid_to_uuid(unsafe { &peripheral.identifier() });
-            self.send_event(CentralDelegateEvent::DisconnectedDevice { peripheral_uuid });
+            let error_code = error.map(|e| unsafe { e.code() } as i64);
+            let error_description = error.map(|e| localized_description(Some(e)));
+            self.send_event(CentralDelegateEvent::DisconnectedDevice {
+                peripheral_uuid,
+                error_code,
+                error_description,
+            });
         }
 
         #[method(centralManager:didFailToConnectPeripheral:error:)]

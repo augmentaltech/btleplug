@@ -153,7 +153,13 @@ async fn central_event(
                 if connected {
                     Some(CentralEvent::DeviceConnected(device.id.into()))
                 } else {
-                    Some(CentralEvent::DeviceDisconnected(device.id.into()))
+                    // BlueZ surfaces disconnects via a Connected=false
+                    // property change without a reason code; the kernel-
+                    // side L2CAP reason isn't plumbed through D-Bus.
+                    Some(CentralEvent::DeviceDisconnected {
+                        id: device.id.into(),
+                        reason: None,
+                    })
                 }
             }
             DeviceEvent::Rssi { rssi: _ } => {

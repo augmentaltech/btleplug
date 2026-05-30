@@ -76,7 +76,7 @@ impl Adapter {
                             manager_clone.emit(CentralEvent::DeviceUpdated(id));
                         }
                     }
-                    CoreBluetoothEvent::DeviceDisconnected { uuid } => {
+                    CoreBluetoothEvent::DeviceDisconnected { uuid, reason } => {
                         // Match internal.rs which removes the peripheral
                         // from its own state map on disconnect. Without
                         // this, the AdapterManager keeps a stale
@@ -85,7 +85,10 @@ impl Adapter {
                         // with a new event_receiver) the idempotent
                         // add_peripheral would refuse to replace it.
                         manager_clone.remove_peripheral(&uuid.into());
-                        manager_clone.emit(CentralEvent::DeviceDisconnected(uuid.into()));
+                        manager_clone.emit(CentralEvent::DeviceDisconnected {
+                            id: uuid.into(),
+                            reason,
+                        });
                     }
                     CoreBluetoothEvent::DidUpdateState { state } => {
                         let central_state = get_central_state(state);

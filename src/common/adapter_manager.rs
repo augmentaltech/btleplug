@@ -44,7 +44,7 @@ where
     PeripheralType: Peripheral + 'static,
 {
     pub fn emit(&self, event: CentralEvent) {
-        if let CentralEvent::DeviceDisconnected(ref id) = event {
+        if let CentralEvent::DeviceDisconnected { ref id, .. } = event {
             self.peripherals.remove(id);
         }
 
