@@ -285,6 +285,21 @@ impl api::Peripheral for Peripheral {
             .read_descriptor_value(&descriptor_info.id)
             .await?)
     }
+
+    /// BlueZ exposes `org.bluez.Device1.RSSI` as a live property on connected
+    /// devices, so the latest value from `properties()` is the connection RSSI.
+    /// Returns `Error::NotSupported` if BlueZ has no value yet (e.g. immediately
+    /// after connect, before the first RSSI update arrives).
+    async fn read_rssi(&self) -> Result<i16> {
+        match self.properties().await? {
+            Some(p) => p
+                .rssi
+                .ok_or_else(|| Error::NotSupported("BlueZ RSSI property unset".into())),
+            None => Err(Error::NotSupported(
+                "no properties available for peripheral".into(),
+            )),
+        }
+    }
 }
 
 fn value_notification(

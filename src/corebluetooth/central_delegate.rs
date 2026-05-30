@@ -125,6 +125,14 @@ pub enum CentralDelegateEvent {
         characteristic_uuid: Uuid,
         descriptor_uuid: Uuid,
     },
+    /// Reply to an active `CBPeripheral.readRSSI()` call. `error` is the
+    /// localized description if the callback delivered an NSError;
+    /// otherwise `rssi` is the live connection-RSSI in dBm.
+    RssiRead {
+        peripheral_uuid: Uuid,
+        rssi: i16,
+        error: Option<String>,
+    },
 }
 
 impl Debug for CentralDelegateEvent {
@@ -290,6 +298,16 @@ impl Debug for CentralDelegateEvent {
                 .field("peripheral_uuid", peripheral_uuid)
                 .field("characteristic_uuid", characteristic_uuid)
                 .field("descriptor_uuid", descriptor_uuid)
+                .finish(),
+            CentralDelegateEvent::RssiRead {
+                peripheral_uuid,
+                rssi,
+                error,
+            } => f
+                .debug_struct("RssiRead")
+                .field("peripheral_uuid", peripheral_uuid)
+                .field("rssi", rssi)
+                .field("error", error)
                 .finish(),
         }
     }
@@ -660,14 +678,24 @@ declare_class!(
         fn delegate_peripheral_didreadrssi_error(
             &self,
             peripheral: &CBPeripheral,
-            _rssi: &NSNumber,
+            rssi: &NSNumber,
             error: Option<&NSError>,
         ) {
             trace!(
                 "delegate_peripheral_didreadrssi_error {}",
                 peripheral_debug(peripheral)
             );
-            if error.is_none() {}
+            let peripheral_uuid = nsuuid_to_uuid(unsafe { &peripheral.identifier() });
+            // NSNumber.shortValue is the i16 short — CoreBluetooth documents
+            // readRSSI as a `Number Int8`-equivalent in dBm; shortValue covers
+            // the range cleanly without sign-extension surprises.
+            let rssi_val: i16 = rssi.shortValue();
+            let error_desc = error.map(|e| localized_description(Some(e)));
+            self.send_event(CentralDelegateEvent::RssiRead {
+                peripheral_uuid,
+                rssi: rssi_val,
+                error: error_desc,
+            });
         }
 
         #[method(peripheral:didUpdateValueForDescriptor:error:)]

@@ -150,6 +150,7 @@ pub enum CoreBluetoothReply {
     ReadResult(Vec<u8>),
     Connected(BTreeSet<Service>),
     State(CBPeripheralState),
+    Rssi(i16),
     Ok,
     Err(String),
 }
@@ -178,6 +179,8 @@ struct PeripheralInternal {
     pub event_sender: Sender<PeripheralEventInternal>,
     pub disconnected_future_state: Option<CoreBluetoothReplyStateShared>,
     pub connected_future_state: Option<CoreBluetoothReplyStateShared>,
+    /// Pending RSSI-read futures, completed by `didReadRSSI:error:`.
+    pub read_rssi_future_state: VecDeque<CoreBluetoothReplyStateShared>,
 }
 
 impl Debug for PeripheralInternal {
@@ -209,6 +212,7 @@ impl PeripheralInternal {
             event_sender,
             connected_future_state: None,
             disconnected_future_state: None,
+            read_rssi_future_state: VecDeque::with_capacity(4),
         }
     }
 
@@ -437,6 +441,10 @@ pub enum CoreBluetoothMessage {
         future: CoreBluetoothReplyStateShared,
     },
     IsConnected {
+        peripheral_uuid: Uuid,
+        future: CoreBluetoothReplyStateShared,
+    },
+    ReadRssi {
         peripheral_uuid: Uuid,
         future: CoreBluetoothReplyStateShared,
     },
@@ -875,6 +883,37 @@ impl CoreBluetoothInternal {
         }
     }
 
+    fn read_rssi(&mut self, peripheral_uuid: Uuid, fut: CoreBluetoothReplyStateShared) {
+        if let Some(p) = self.peripherals.get_mut(&peripheral_uuid) {
+            trace!("Reading RSSI for {}", peripheral_uuid);
+            unsafe { p.peripheral.readRSSI() };
+            p.read_rssi_future_state.push_front(fut);
+        } else {
+            fut.lock()
+                .unwrap()
+                .set_reply(CoreBluetoothReply::Err(format!(
+                    "Peripheral {peripheral_uuid} not tracked; cannot read RSSI"
+                )));
+        }
+    }
+
+    fn on_rssi_read(&mut self, peripheral_uuid: Uuid, rssi: i16, error: Option<String>) {
+        if let Some(p) = self.peripherals.get_mut(&peripheral_uuid) {
+            if let Some(fut) = p.read_rssi_future_state.pop_back() {
+                let reply = match error {
+                    None => CoreBluetoothReply::Rssi(rssi),
+                    Some(e) => CoreBluetoothReply::Err(e),
+                };
+                fut.lock().unwrap().set_reply(reply);
+            } else {
+                trace!(
+                    "RSSI event for {} with no pending future (advertising callback?)",
+                    peripheral_uuid
+                );
+            }
+        }
+    }
+
     fn write_value(
         &mut self,
         peripheral_uuid: Uuid,
@@ -1162,6 +1201,11 @@ impl CoreBluetoothInternal {
                         characteristic_uuid,
                         descriptor_uuid,
                     } => self.on_descriptor_written(peripheral_uuid, service_uuid, characteristic_uuid, descriptor_uuid),
+                    CentralDelegateEvent::RssiRead{
+                        peripheral_uuid,
+                        rssi,
+                        error,
+                    } => self.on_rssi_read(peripheral_uuid, rssi, error),
                 };
             }
             adapter_msg = self.message_receiver.select_next_some() => {
@@ -1200,6 +1244,9 @@ impl CoreBluetoothInternal {
                     }
                     CoreBluetoothMessage::IsConnected{peripheral_uuid, future} => {
                         self.is_connected(peripheral_uuid, future);
+                    },
+                    CoreBluetoothMessage::ReadRssi{peripheral_uuid, future} => {
+                        self.read_rssi(peripheral_uuid, future);
                     },
                     CoreBluetoothMessage::ReadDescriptorValue{peripheral_uuid, service_uuid, characteristic_uuid, descriptor_uuid, future} => {
                         self.read_descriptor_value(peripheral_uuid, service_uuid, characteristic_uuid, descriptor_uuid, future)

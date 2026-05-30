@@ -433,6 +433,23 @@ impl api::Peripheral for Peripheral {
             }
         }
     }
+
+    async fn read_rssi(&self) -> Result<i16> {
+        let fut = CoreBluetoothReplyFuture::default();
+        self.shared
+            .message_sender
+            .to_owned()
+            .send(CoreBluetoothMessage::ReadRssi {
+                peripheral_uuid: self.shared.uuid,
+                future: fut.get_state_clone(),
+            })
+            .await?;
+        match fut.await {
+            CoreBluetoothReply::Rssi(dbm) => Ok(dbm),
+            CoreBluetoothReply::Err(msg) => Err(Error::RuntimeError(msg)),
+            other => panic!("Unexpected reply to ReadRssi: {:?}", other),
+        }
+    }
 }
 
 impl From<Uuid> for PeripheralId {

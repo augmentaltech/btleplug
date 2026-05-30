@@ -293,6 +293,17 @@ pub trait Peripheral: Send + Sync + Clone + Debug {
     /// Sends a read descriptor request to the device. Returns either an error if the request
     /// was not accepted or the response from the device.
     async fn read_descriptor(&self, descriptor: &Descriptor) -> Result<Vec<u8>>;
+
+    /// Actively samples the connection RSSI from the connected peripheral. Distinct
+    /// from `PeripheralProperties.rssi`, which only reflects the most recent
+    /// advertising-packet RSSI captured during scan. Requires the peripheral to be
+    /// in the connected state. Backends that don't expose live connection RSSI
+    /// return `Error::NotSupported`.
+    async fn read_rssi(&self) -> Result<i16> {
+        Err(crate::Error::NotSupported(
+            "read_rssi is not implemented for this backend".into(),
+        ))
+    }
 }
 
 #[cfg_attr(
