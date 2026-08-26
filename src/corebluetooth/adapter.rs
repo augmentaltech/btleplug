@@ -144,7 +144,7 @@ impl Central for Adapter {
             .await?;
         match fut.await {
             CoreBluetoothReply::ConnectedPeripherals(uuids) => {
-                Ok(uuids.into_iter().map(PeripheralId).collect())
+                Ok(uuids.into_iter().map(PeripheralId::from).collect())
             }
             _ => panic!("Shouldn't get anything but connected peripherals!"),
         }
