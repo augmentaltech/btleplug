@@ -391,9 +391,13 @@ pub trait Central: Send + Sync + Clone {
     /// Stops scanning for BLE devices.
     async fn stop_scan(&self) -> Result<()>;
 
-    /// Retrieve connected peripherals matching the given filter. Same filter and discovery rules
-    /// apply as for start_scan.
-    async fn connected_peripherals(&self, filter: ScanFilter) -> Result<()>;
+    /// Retrieve peripherals the OS already has connected that match the given filter, returning
+    /// their ids. Same filter rules apply as for start_scan. Unlike the advertising-driven
+    /// scan, these ids carry the provenance "the system has this connected" — useful for
+    /// adopting an OS-connected device whose cached advertisement props would otherwise look
+    /// like a stray advertiser. Also warms the internal peripheral map (so `peripherals()`
+    /// surfaces them). Backends without a system-connected query return an empty list.
+    async fn connected_peripherals(&self, filter: ScanFilter) -> Result<Vec<PeripheralId>>;
 
     /// Returns the list of [`Peripheral`]s that have been discovered so far. Note that this list
     /// may contain peripherals that are no longer available.

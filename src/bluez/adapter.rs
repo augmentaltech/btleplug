@@ -121,11 +121,13 @@ impl Central for Adapter {
         Ok(get_central_state(powered))
     }
 
-    async fn connected_peripherals(&self, _filter: ScanFilter) -> Result<()> {
-        // BlueZ: no separate "connected peripherals" API; peripherals() already
-        // includes connection state. No-op here so discovery still works via start_scan.
-        Ok(())
-    }    
+    async fn connected_peripherals(&self, _filter: ScanFilter) -> Result<Vec<PeripheralId>> {
+        // BlueZ has no separate "connected peripherals" API, and its is_connected reflects the
+        // real system link state — so callers use is_connected on Linux and don't need this
+        // provenance list. Return empty; discovery still works via start_scan + peripherals().
+        Ok(Vec::new())
+    }
+
 }
 
 impl From<BluetoothError> for Error {

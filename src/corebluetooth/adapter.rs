@@ -133,12 +133,21 @@ impl Central for Adapter {
         Ok(())
     }
 
-    async fn connected_peripherals(&self, filter: ScanFilter) -> Result<()> {
+    async fn connected_peripherals(&self, filter: ScanFilter) -> Result<Vec<PeripheralId>> {
+        let fut = CoreBluetoothReplyFuture::default();
         self.sender
             .to_owned()
-            .send(CoreBluetoothMessage::RetrieveConnectedPeripherals { filter })
+            .send(CoreBluetoothMessage::RetrieveConnectedPeripherals {
+                filter,
+                future: fut.get_state_clone(),
+            })
             .await?;
-        Ok(())
+        match fut.await {
+            CoreBluetoothReply::ConnectedPeripherals(uuids) => {
+                Ok(uuids.into_iter().map(PeripheralId).collect())
+            }
+            _ => panic!("Shouldn't get anything but connected peripherals!"),
+        }
     }
 
     async fn peripherals(&self) -> Result<Vec<Peripheral>> {

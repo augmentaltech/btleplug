@@ -154,6 +154,11 @@ impl Central for Adapter {
         Ok(())
     }
 
+    async fn connected_peripherals(&self, _filter: ScanFilter) -> Result<Vec<PeripheralId>> {
+        // No system-connected query on this backend; peripherals() reflects state.
+        Ok(Vec::new())
+    }
+
     async fn peripherals(&self) -> Result<Vec<Peripheral>> {
         Ok(self.manager.peripherals())
     }

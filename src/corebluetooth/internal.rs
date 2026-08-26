@@ -150,6 +150,7 @@ pub enum CoreBluetoothReply {
     ReadResult(Vec<u8>),
     Connected(BTreeSet<Service>),
     State(CBPeripheralState),
+    ConnectedPeripherals(Vec<Uuid>),
     Rssi(i16),
     Ok,
     Err(String),
@@ -405,6 +406,7 @@ pub enum CoreBluetoothMessage {
     StopScanning,
     RetrieveConnectedPeripherals {
         filter: ScanFilter,
+        future: CoreBluetoothReplyStateShared,
     },
     ConnectDevice {
         peripheral_uuid: Uuid,
@@ -1230,8 +1232,8 @@ impl CoreBluetoothInternal {
                     },
                     CoreBluetoothMessage::StartScanning{filter} => self.start_discovery(filter),
                     CoreBluetoothMessage::StopScanning => self.stop_discovery(),
-                    CoreBluetoothMessage::RetrieveConnectedPeripherals{filter} => {
-                        self.retrieve_connected_peripherals(filter);
+                    CoreBluetoothMessage::RetrieveConnectedPeripherals{filter, future} => {
+                        self.retrieve_connected_peripherals(filter, future);
                     },
                     CoreBluetoothMessage::ConnectDevice{peripheral_uuid, future} => {
                         trace!("got connectdevice msg!");
@@ -1307,11 +1309,19 @@ impl CoreBluetoothInternal {
         unsafe { self.manager.stopScan() };
     }
 
-    fn retrieve_connected_peripherals(&mut self, filter: ScanFilter) {
+    fn retrieve_connected_peripherals(
+        &mut self,
+        filter: ScanFilter,
+        future: CoreBluetoothReplyStateShared,
+    ) {
         trace!("BluetoothAdapter::retrieve_connected_peripherals");
         let service_uuids = scan_filter_to_service_uuids(filter);
         if service_uuids.is_none() {
             warn!("MacOS requires a filter of services to be provided, so we cannot continue.");
+            future
+                .lock()
+                .unwrap()
+                .set_reply(CoreBluetoothReply::ConnectedPeripherals(Vec::new()));
             return;
         }
         let peripherals = unsafe {
@@ -1319,9 +1329,13 @@ impl CoreBluetoothInternal {
                 .retrieveConnectedPeripheralsWithServices(service_uuids.as_deref().unwrap())
         };
 
+        // Every id returned by retrieveConnectedPeripherals is one the system has connected,
+        // regardless of whether we've already wired it up below.
+        let mut connected_ids: Vec<Uuid> = Vec::new();
         for peripheral in peripherals {
             let uuid = nsuuid_to_uuid(unsafe { &peripheral.identifier() });
             trace!("Discovered connected peripheral: {}", uuid);
+            connected_ids.push(uuid);
             let (event_sender, event_receiver) = mpsc::channel(256);
             let name: Option<String> = unsafe {
                 match peripheral.name() {
@@ -1356,6 +1370,10 @@ impl CoreBluetoothInternal {
                 }
             }
         }
+        future
+            .lock()
+            .unwrap()
+            .set_reply(CoreBluetoothReply::ConnectedPeripherals(connected_ids));
     }
 }
 

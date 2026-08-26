@@ -122,7 +122,7 @@ impl Central for Adapter {
         Ok(())
     }
 
-    async fn connected_peripherals(&self, filter: ScanFilter) -> Result<()> {
+    async fn connected_peripherals(&self, filter: ScanFilter) -> Result<Vec<PeripheralId>> {
         let base_selector = BluetoothLEDevice::GetDeviceSelector()
             .map_err(|e| Error::Other(format!("GetDeviceSelector failed: {:?}", e).into()))?;
         let aqs = format!(
@@ -143,6 +143,9 @@ impl Central for Adapter {
             "Scanning for connected peripherals with {} service filters",
             required_services.len()
         );
+
+        // Ids of every accepted system-connected device, returned to the caller.
+        let mut connected_ids: Vec<PeripheralId> = Vec::new();
 
         // Iterate through each connected device
         for device in devices {
@@ -260,10 +263,11 @@ impl Central for Adapter {
                     manager.emit(CentralEvent::DeviceDiscovered(address.into()));
                 }
             }
+            connected_ids.push(address.into());
         }
 
         trace!("Finished scanning for connected peripherals");
-        Ok(())
+        Ok(connected_ids)
     }
 
     async fn peripherals(&self) -> Result<Vec<Peripheral>> {
